@@ -633,7 +633,9 @@ The request has the following properties to change the response of a file downlo
 ```javascript
 // Adding a response header
 Parse.Cloud.afterFind(Parse.File, (request) => {
-  request.responseHeaders['Cache-Control'] = 'private, max-age=3600';
+  if (request.responseHeaders) {
+    request.responseHeaders['Cache-Control'] = 'private, max-age=3600';
+  }
 });
 ```
 
@@ -660,8 +662,11 @@ Parse.Cloud.afterFind(Parse.File, (request) => {
 In `beforeFind` and `afterFind`, `request.file.getData()` returns the data of the stored file as a base64 string. If the data is not loaded yet, it is read from the file storage when the function is called.
 
 ```javascript
-// Serving a changed copy of the stored file
+// Serving a changed copy of a stored text file
 Parse.Cloud.afterFind(Parse.File, async (request) => {
+  if (!request.file.name().endsWith('.txt')) {
+    return;
+  }
   const data = await request.file.getData();
   const text = Buffer.from(data, 'base64').toString();
   const changed = Buffer.from(text.toUpperCase()).toString('base64');
