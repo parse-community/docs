@@ -585,14 +585,26 @@ Parse.Cloud.afterDelete(Parse.File, async (request) => {
 
 *Available only on parse-server cloud code starting 8.1.0*
 
-The beforeFind trigger allows you to intercept file retrieval requests and perform logic before the file is served. This is useful for adding access control, logging, or modifying the file's response behavior.
+The beforeFind trigger allows you to intercept file retrieval requests and perform logic before the file is served. This is useful for adding access control, logging, or serving a different file.
 
 ```javascript
 Parse.Cloud.beforeFind(Parse.File, (request) => {
   const { file, user, log } = request;
-  log.info(`User ${user.id} is trying to access file ${file.name()}`);
   if (!user || !user.get('isAdmin')) {
     throw 'Access denied: only admins can view this file';
+  }
+  log.info(`User ${user.id} is accessing file ${file.name()}`);
+});
+```
+
+To serve a different stored file, return an object with the property `file` set to a `Parse.File` with the name of that stored file. Only the name of the returned file is used. Any other return value is ignored.
+
+```javascript
+// Serving a different stored file
+Parse.Cloud.beforeFind(Parse.File, async (request) => {
+  if (!request.user) {
+    const config = await Parse.Config.get({ useMasterKey: true });
+    return { file: config.get('placeholderFile') }; // a Parse.File that is already saved
   }
 });
 ```
@@ -601,7 +613,7 @@ Parse.Cloud.beforeFind(Parse.File, (request) => {
 
 *Available only on parse-server cloud code starting 8.1.0*
 
-The afterFind trigger allows you to modify the behavior of a file download after it has been retrieved. For example, you can enforce a forced download of the file or log usage statistics.
+The afterFind trigger allows you to modify the behavior of a file download after the file has been retrieved. For example, you can enforce a forced download of the file, change the response headers, or log usage statistics.
 
 ```javascript
 Parse.Cloud.afterFind(Parse.File, (request) => {
@@ -612,6 +624,59 @@ Parse.Cloud.afterFind(Parse.File, (request) => {
   }
 });
 ```
+
+The request has the following properties to change the response of a file download. They are not set for a file metadata request.
+
+- `forceDownload`: Set to `true` to send the file with the header `Content-Disposition: attachment`, so that the browser downloads the file instead of displaying it.
+- `responseHeaders`: The headers of the file response. By default this is `{ 'X-Content-Type-Options': 'nosniff' }`. Modify this object to add, change or remove headers. *Available only on parse-server cloud code starting 9.6.0*
+
+```javascript
+// Adding a response header
+Parse.Cloud.afterFind(Parse.File, (request) => {
+  if (request.responseHeaders) {
+    request.responseHeaders['Cache-Control'] = 'private, max-age=3600';
+  }
+});
+```
+
+Instead of modifying the request, the function can return an object with any of the following properties. Any other return value is ignored. *Available only on parse-server cloud code starting 9.12.0*
+
+- `file`: A `Parse.File` that is served instead of the stored file. It has to contain its data, for example a file created from a base64 string or a buffer. If not set, the stored file is served.
+- `forceDownload`: Replaces `forceDownload` of the request. If not set, the value of the request is used.
+- `responseHeaders`: Replaces `responseHeaders` of the request as a whole, including the default header. If not set, the headers of the request are used.
+
+```javascript
+// Serving a different file
+Parse.Cloud.afterFind(Parse.File, (request) => {
+  if (!request.user) {
+    const file = new Parse.File('placeholder.txt', { base64: 'Tm90IGF2YWlsYWJsZQ==' });
+    return { file };
+  }
+});
+```
+
+### File data
+
+*Available only on parse-server cloud code starting 9.12.0*
+
+In `beforeFind` and `afterFind`, `request.file.getData()` returns the data of the stored file as a base64 string. If the data is not loaded yet, it is read from the file storage when the function is called.
+
+```javascript
+// Serving a changed copy of a stored text file
+Parse.Cloud.afterFind(Parse.File, async (request) => {
+  if (!request.file.name().endsWith('.txt')) {
+    return;
+  }
+  const data = await request.file.getData();
+  const text = Buffer.from(data, 'base64').toString();
+  const changed = Buffer.from(text.toUpperCase()).toString('base64');
+  return { file: new Parse.File(request.file.name(), { base64: changed }) };
+});
+```
+
+Reading the data loads the whole file into memory. This also applies to a file that is requested with a `Range` header and to a request for the file metadata. Avoid reading the data of large files.
+
+If the stored file cannot be read, for example because it does not exist, `request.file.getData()` rejects with a `Parse.Error` with the code `Parse.Error.FILE_READ_ERROR`. If the trigger does not handle the error, the request is answered as for a missing file.
 
 # Find Triggers
 
