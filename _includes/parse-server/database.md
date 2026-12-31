@@ -40,6 +40,7 @@ Details about the configuration options can be found on [pg-promise](https://git
 * You will need to configure a [file adapter](#configuring-file-adapters) in order to store files.
 * Join tables are resolved in memory, there is no performance improvements using Postgres over MongoDB for relations or pointers.
 * Mutating the schema implies running ALTER TABLE, therefore we recommend you setup your schema when your tables are not full.
+* On a nested key (dot notation, such as `address.city`), the query constraints `containedIn`, `notContainedIn` and `containsAll` are not supported. Depending on the constraint, the query is rejected with error 119 or does not return the expected objects, see [#11056](https://github.com/parse-community/parse-server/issues/11056).
 * The Postgres URL for Parse Server 4.2.0 and below only supports the following configuration options:
 
 ```
